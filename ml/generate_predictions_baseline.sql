@@ -17,7 +17,7 @@ SELECT
     merchant_category,
     is_fraud as actual_fraud
 FROM FCT_FRAUD_FEATURES
-WHERE transaction_timestamp >= '2020-06-01';
+WHERE transaction_timestamp >= '2020-03-01';
 
 -- Check test data size
 SELECT 

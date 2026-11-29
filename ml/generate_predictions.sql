@@ -1,4 +1,4 @@
--- Generate predictions on test set (October 2020 onwards)
+-- Generate predictions on test set (March 2020 onwards)
 -- Assigns risk categories based on fraud probability thresholds
 
 USE DATABASE FRAUD_DETECTION_DB;
@@ -8,7 +8,7 @@ CREATE OR REPLACE TABLE FCT_FRAUD_PREDICTIONS AS
 WITH test_data AS (
     SELECT *
     FROM MARTS.FCT_FRAUD_FEATURES
-    WHERE TRANSACTION_TIMESTAMP >= '2020-10-01'
+    WHERE TRANSACTION_TIMESTAMP >= '2020-03-01'
 ),
 
 predictions AS (
@@ -19,7 +19,7 @@ predictions AS (
         TRANSACTION_AMOUNT,
         IS_FRAUD AS ACTUAL_FRAUD,
         FRAUD_MODEL!PREDICT(OBJECT_CONSTRUCT(*))['prediction']::INTEGER AS PREDICTED_FRAUD,
-        FRAUD_MODEL!PREDICT(OBJECT_CONSTRUCT(*))['probability'][1]::FLOAT AS FRAUD_PROBABILITY
+        FRAUD_MODEL!PREDICT(OBJECT_CONSTRUCT(*))['probability']['1']::FLOAT AS FRAUD_PROBABILITY
     FROM test_data
 )
 

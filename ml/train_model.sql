@@ -1,5 +1,5 @@
 -- Train fraud detection classifier using Snowflake Cortex ML
--- Split by time: train on data before Oct 2020
+-- Split by time: train on data before March 2020
 
 USE DATABASE FRAUD_DETECTION_DB;
 USE SCHEMA MARTS;
@@ -27,7 +27,7 @@ SELECT
     account_age_days,
     is_fraud
 FROM MARTS.FCT_FRAUD_FEATURES
-WHERE TRANSACTION_TIMESTAMP < '2020-10-01'
+WHERE TRANSACTION_TIMESTAMP < '2020-03-01'
   AND IS_FRAUD IS NOT NULL;
 
 -- Check class distribution
@@ -45,7 +45,7 @@ CREATE OR REPLACE SNOWFLAKE.ML.CLASSIFICATION FRAUD_MODEL(
     TARGET_COLNAME => 'IS_FRAUD',
     CONFIG_OBJECT => {
         'evaluate': TRUE,
-        'on_error': 'SKIP_FILE'
+        'on_error': 'ABORT'
     }
 );
 

@@ -15,7 +15,7 @@ SELECT
     merchant_category,
     is_fraud
 FROM MARTS.FCT_FRAUD_FEATURES
-WHERE TRANSACTION_TIMESTAMP < '2020-10-01'
+WHERE TRANSACTION_TIMESTAMP < '2020-03-01'
   AND IS_FRAUD IS NOT NULL;
 
 -- Check what we're working with
@@ -26,7 +26,7 @@ SELECT
     MIN(transaction_timestamp) as earliest_date,
     MAX(transaction_timestamp) as latest_date
 FROM MARTS.FCT_FRAUD_FEATURES
-WHERE TRANSACTION_TIMESTAMP < '2020-10-01';
+WHERE TRANSACTION_TIMESTAMP < '2020-03-01';
 
 -- Train baseline model
 CREATE OR REPLACE SNOWFLAKE.ML.CLASSIFICATION FRAUD_MODEL_BASELINE(
