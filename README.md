@@ -9,10 +9,12 @@
 
 An end-to-end ML pipeline for detecting fraudulent credit card transactions using Snowflake, dbt, and Python.
 
-The 6-feature baseline beat the 15-feature model because three features leaked:
-full-dataset aggregates, a merchant rate built from the label, and ID columns
-passed into Cortex. V2 rebuilds those aggregations over prior rows only. Walkthrough
-in [Key Learnings](#key-learnings).
+The 6-feature baseline scored higher than the 15-feature model. Tracing why turned
+up leaky features: customer aggregates computed over the full dataset, a merchant
+fraud rate built from the label itself, and ID columns passed into Cortex. The
+baseline carried some of the same problems, so the comparison couldn't say which
+features actually helped. V2 rebuilds the leaky aggregations from prior rows only
+and measures what changes. Walkthrough in [Key Learnings](#key-learnings).
 
 ## Project Context
 
@@ -195,8 +197,12 @@ python scripts/slack_alert.py
 
 ## Model comparison (V1)
 
-Four Cortex runs on the original dbt features. Baseline won because of leakage,
-not because six features is the right model. V2 numbers are in Key Learnings.
+Four Cortex runs on the original dbt features, from the first version of the
+project. These are Cortex's built-in evaluation scores (a holdout Cortex takes from
+the training rows), not a date split: the original date cutoff fell after the last
+transaction in `fraudTrain.csv`, so nothing was left to score. Every run, the
+baseline included, carries leaky features and `transaction_id`, so the table can't
+say which features helped. V2 numbers are in Key Learnings.
 
 ```
 Model                     Features    Precision    Recall       F1
@@ -207,8 +213,10 @@ EXP3 (+ customer/time)    13          76.9%        80.2%        78.5%
 FULL (all features)       15          74.2%        76.6%        75.4%
 ```
 
-Three of the extra features leaked (full-dataset aggregates, a label-derived
-merchant rate, ID columns into Cortex). See Key Learnings and V2.
+Feature counts include `transaction_id`. The leaky inputs are full-dataset customer
+aggregates (`customer_avg_amount`, `amount_z_score`, `is_different_city`), a
+label-derived `merchant_fraud_rate`, and ID columns passed into Cortex. See Key
+Learnings and V2.
 ## Project Structure
 
 ```
@@ -221,8 +229,8 @@ fraud-detection-pipeline/
 │   ├── models/
 │   │   ├── staging/                 # Clean raw data
 │   │   ├── intermediate/            # Feature engineering
-│   │   └── marts/                   # Final tables
-│   └── schema.yml                   # dbt tests
+│   │   ├── marts/                   # Final tables
+│   │   └── schema.yml               # dbt tests
 ├── docs/                            # Documentation
 │   ├── FEATURE_NOTES.md             # Feature engineering rationale
 │   └── images/                      # Screenshots
@@ -240,6 +248,7 @@ fraud-detection-pipeline/
 │   ├── 01_setup_snowflake.sql       # Create database/schemas
 │   └── 02_setup_rbac.sql            # Role-based access
 ├── tests/                           # Python tests
+├── v2/                              # Point-in-time leakage experiment
 └── requirements.txt                 # Dependencies
 ```
 
@@ -269,6 +278,10 @@ The pipeline automatically alerts on CRITICAL risk transactions (90%+ fraud conf
 ### Example Alert
 
 ![Slack Alert Example](docs/images/slack_alert_example.png)
+
+From an early run that scored June 2020 rows, which were inside the training period
+at the time, so the 100% probabilities reflect the leaky features rather than real
+performance.
 
 ### How It Works
 
@@ -301,16 +314,16 @@ This demo uses batch processing on historical data. In production, you would:
 
 The 15-feature model underperformed the 6-feature baseline. Investigating why revealed three compounding problems:
 
-1. **Point-in-time leakage.** `customer_avg_amount`, `amount_z_score`, and velocity features were computed in dbt over the *full* dataset before the train/test split. Training rows could therefore see statistics that included future test-window transactions.
+1. **Point-in-time leakage.** `customer_avg_amount`, `amount_z_score`, and `is_different_city` (which compares against the customer's most common city) were computed in dbt over the *full* dataset before the train/test split. Training rows could therefore see statistics that included later transactions. The velocity features use preceding windows and were fine.
 2. **Label-derived input.** `merchant_fraud_rate` is computed directly from the fraud label column across the full dataset. This means the model trained on a variable that already encodes the answer for some rows.
-3. **ID columns passed to Cortex.** Training tables included transaction ID and timestamp columns, which Cortex treated as numeric inputs, adding noise.
+3. **ID columns passed to Cortex.** Every training table included `transaction_id`, and the full model also had `customer_id` and the timestamp. Cortex treats them as inputs; whether that hurt or helped was never measured.
 
-A production version would compute all aggregations point-in-time over the training window only, exclude ID columns, and compute merchant risk rates on training rows only. These are standard safeguards that this project skipped on the first pass, and the model comparison is what made the gap visible.
+A production version would compute all aggregations point-in-time over the training window only, exclude ID columns, and compute merchant risk rates on training rows only. These are standard safeguards that this project skipped on the first pass. Looking into why the larger model didn't beat the baseline is what surfaced them.
 
 ### What Worked
 - **Iterative approach**: Starting simple and adding features incrementally
-- **Time-based split**: Training on older data (before Oct 2020), testing on newer data (Oct 2020+)
-- **Feature comparison**: Actually measuring which features help vs hurt
+- **Time-based split**: The SQL trains on transactions before March 2020 and scores March 2020 onward. The first version used an October 2020 cutoff, past the end of `fraudTrain.csv`, which left nothing to score; V2 uses an 80/20 time split
+- **Feature comparison**: It didn't isolate which features helped, but it exposed the leakage
 - **Finding the right cutoff**: Testing different confidence thresholds for fraud flagging
 - **dbt for features**: SQL-based feature engineering is fast, readable, and testable
 
@@ -331,13 +344,13 @@ Measured on the held-out later period, flagging the top 1% of transactions by ri
 | Metric | Leaky (V1) | Point-in-time (V2) |
 | --- | ---: | ---: |
 | ROC-AUC | 0.932 | 0.924 |
-| PR-AUC | 0.471 | 0.480 |
+| Average precision | 0.471 | 0.480 |
 | Precision @ top 1% | 0.403 | 0.392 |
 | Recall @ top 1% | 0.739 | 0.717 |
 
 The leaked features give a small optimistic bump on ROC-AUC and recall, about 2
-points of recall the model would not actually hold in production, while PR-AUC is
-a wash. The effect is small here for a specific reason: `merchant_fraud_rate`
+points of recall the model would not actually hold in production, while average
+precision is slightly higher without the leak. The effect is small here for a specific reason: `merchant_fraud_rate`
 averages the label across ~700 dense merchants, so a single row's own label moves
 its merchant's rate by ~0.07%. The leak is real but heavily diluted. On real
 transaction data with a long tail of low-volume merchants, the same leak inflates
@@ -347,12 +360,20 @@ The takeaway is the discipline, not the delta: computing `customer_avg_amount`,
 `amount_z_score`, and `merchant_fraud_rate` over prior rows only is what makes the
 reported numbers the ones you can actually reproduce in production. The velocity
 features (`txns_last_24h`, `txns_last_7d`) were already point-in-time and are left
-unchanged.
+unchanged. V2 leaves out `is_different_city` and `merchant_category` rather than
+rebuilding them.
+
+Two limits. V2 treats a transaction's fraud label as known as soon as the next
+transaction happens; in practice chargebacks take days or weeks, so a production
+merchant rate would only use labels old enough to have settled. And V1 and V2
+differ in engine, model, feature set and split, so the V1 table above and this one
+aren't a direct comparison. The V2 table compares leaky and point-in-time features
+under the same setup.
 
 Run it:
 
 ```bash
-pip install duckdb scikit-learn pandas numpy
+pip install -r v2/requirements.txt
 python v2/leakage_experiment.py   # downloads the data, prints the table, writes v2/results.csv
 ```
 
@@ -368,7 +389,9 @@ This is a portfolio project, not production-ready. Known limitations:
 6. **Limited testing** - happy path focused
 7. **Feature engineering** - the original Snowflake features leaked; the
    point-in-time correct rebuild and its measured impact are in
-   [Key Learnings](#key-learnings) and [`v2/`](v2/leakage_experiment.py).
+   [Key Learnings](#key-learnings) and [`v2/`](v2/leakage_experiment.py). The V1
+   Snowflake SQL has since been corrected (date cutoff, `on_error`, probability
+   lookup) but hasn't been re-run on Snowflake.
 
 
 ## Security Note
@@ -421,5 +444,5 @@ checks), the ML workflow (training, evaluation, prediction), and automation
 
 ## License
 
-This project is for portfolio demonstration purposes. The underlying Kaggle dataset is licensed under CC0: Public Domain.
+Code is MIT (see [LICENSE](LICENSE)). The underlying Kaggle dataset is licensed under CC0: Public Domain.
 

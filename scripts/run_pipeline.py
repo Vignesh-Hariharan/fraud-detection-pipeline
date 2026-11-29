@@ -54,8 +54,9 @@ def validate_data_quality(config: dict) -> bool:
             return False
         
         if total != unique:
-            logger.warning(f"Duplicate transaction IDs detected: {total - unique} duplicates")
-        
+            logger.error(f"Duplicate transaction IDs detected: {total - unique} duplicates")
+            return False
+
         logger.info("Data quality checks passed")
         return True
     
@@ -108,6 +109,18 @@ def run_dbt_tests() -> bool:
         return False
 
 
+def split_sql(sql_content: str) -> list:
+    """Split a script on semicolons, dropping comment lines so a statement that
+    follows a comment block still runs."""
+    statements = []
+    for chunk in sql_content.split(';'):
+        lines = [line for line in chunk.splitlines() if not line.strip().startswith('--')]
+        statement = '\n'.join(lines).strip()
+        if statement:
+            statements.append(statement)
+    return statements
+
+
 def generate_predictions(config: dict) -> bool:
     logger.info("Generating predictions...")
     
@@ -119,14 +132,19 @@ def generate_predictions(config: dict) -> bool:
         with open(sql_file, 'r') as f:
             sql_content = f.read()
         
-        statements = [s.strip() for s in sql_content.split(';') if s.strip()]
-        
-        for statement in statements:
-            if statement.startswith('--') or not statement:
-                continue
+        for statement in split_sql(sql_content):
             execute_query(conn, statement)
-        
-        logger.info("Predictions generated successfully")
+
+        scored = execute_query(
+            conn,
+            "SELECT COUNT(*) FROM MARTS.FCT_FRAUD_PREDICTIONS WHERE FRAUD_PROBABILITY IS NOT NULL",
+            fetch=True,
+        )[0][0]
+        if scored == 0:
+            logger.error("Prediction table has no scored rows")
+            return False
+
+        logger.info(f"Predictions generated: {scored:,} scored rows")
         return True
     
     except Exception as e:
@@ -229,7 +247,8 @@ def main():
             if not run_dbt_models():
                 raise RuntimeError("dbt model execution failed")
             
-            run_dbt_tests()
+            if not run_dbt_tests():
+                raise RuntimeError("dbt tests failed")
         
         if not validate_data_quality(config):
             raise RuntimeError("Data quality checks failed")
@@ -238,7 +257,8 @@ def main():
             raise RuntimeError("Prediction generation failed")
         
         if not args.skip_alerts:
-            send_alerts(args.config)
+            if not send_alerts(args.config):
+                raise RuntimeError("Alert delivery failed")
         
         success = True
         

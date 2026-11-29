@@ -24,7 +24,7 @@ def get_test_data_query() -> str:
     return """
     SELECT *
     FROM MARTS.FCT_FRAUD_FEATURES
-    WHERE TRANSACTION_TIMESTAMP >= '2020-10-01'
+    WHERE TRANSACTION_TIMESTAMP >= '2020-03-01'
     """
 
 
@@ -46,13 +46,13 @@ def score_model(conn, model_name: str, feature_columns: List[str]) -> str:
             {feature_select},
             is_fraud as actual_fraud
         FROM MARTS.FCT_FRAUD_FEATURES
-        WHERE TRANSACTION_TIMESTAMP >= '2020-10-01'
+        WHERE TRANSACTION_TIMESTAMP >= '2020-03-01'
     )
     SELECT
         transaction_id,
         actual_fraud,
         {model_name}!PREDICT(OBJECT_CONSTRUCT(*))['prediction']::INTEGER AS predicted_fraud,
-        {model_name}!PREDICT(OBJECT_CONSTRUCT(*))['probability'][1]::FLOAT AS fraud_probability
+        {model_name}!PREDICT(OBJECT_CONSTRUCT(*))['probability']['1']::FLOAT AS fraud_probability
     FROM test_data
     """
     

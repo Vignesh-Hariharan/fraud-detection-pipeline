@@ -138,7 +138,7 @@ def evaluate(df, feature_cols: list[str], cutoff: int) -> dict:
     f1 = 2 * precision * recall / max(1e-9, precision + recall)
     return {
         "roc_auc": roc_auc_score(yte, scores),
-        "pr_auc": average_precision_score(yte, scores),
+        "avg_precision": average_precision_score(yte, scores),
         "precision@1%": precision,
         "recall@1%": recall,
         "f1@1%": f1,
@@ -157,7 +157,7 @@ def main() -> None:
     leaky = evaluate(df, SHARED + LEAKY, cutoff)
     correct = evaluate(df, SHARED + CORRECT, cutoff)
 
-    metrics = ["roc_auc", "pr_auc", "precision@1%", "recall@1%", "f1@1%"]
+    metrics = ["roc_auc", "avg_precision", "precision@1%", "recall@1%", "f1@1%"]
     print("\n  metric            leaky (V1)   corrected (V2)")
     print("  " + "-" * 46)
     lines = ["metric,leaky_v1,corrected_v2"]
@@ -166,9 +166,11 @@ def main() -> None:
         lines.append(f"{m},{leaky[m]:.4f},{correct[m]:.4f}")
     (HERE / "results.csv").write_text("\n".join(lines) + "\n")
 
-    gap = (leaky["pr_auc"] - correct["pr_auc"]) / correct["pr_auc"] * 100
-    print(f"\n  PR-AUC is {gap:+.0f}% higher on the leaky features -- optimistic")
-    print("  performance that does not survive a point-in-time split.")
+    print()
+    for m in metrics:
+        diff = leaky[m] - correct[m]
+        side = "leaky" if diff > 0 else "point-in-time" if diff < 0 else "neither"
+        print(f"  {m:<16} {diff:+.4f}  (higher: {side})")
     print("  results written to v2/results.csv")
 
 
