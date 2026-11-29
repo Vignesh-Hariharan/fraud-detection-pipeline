@@ -87,7 +87,7 @@ def build_slack_payload(transactions: List[Tuple]) -> Dict[str, Any]:
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": f"*Total Amount at Risk:* ${total_amount:,.2f}\n*Risk Level:* CRITICAL (90%+ confidence)\n*Model:* BASELINE (6 features)"
+                "text": f"*Total Amount at Risk:* ${total_amount:,.2f}\n*Risk Level:* CRITICAL (90%+ confidence)"
             }
         },
         {
