@@ -33,26 +33,35 @@ and measures what changes. Walkthrough in [Key Learnings](#key-learnings).
 
 ## Architecture
 
-```
-Kaggle Dataset (CSV)
-        ↓
-Python Data Loader
-        ↓
-Snowflake RAW Layer
-        ↓
-dbt Transformations
-  - stg_transactions (clean data)
-  - int_features (15 engineered features)
-  - fct_fraud_features (final feature table)
-        ↓
-Snowflake Cortex ML
-  - Train classifier
-  - Generate predictions
-        ↓
-fct_fraud_predictions (scored transactions)
-        ↓
-Python Alert Script → Slack
-```
+<p align="center">
+  <img src="docs/images/architecture.svg" alt="Architecture: V1 loads Kaggle transactions to Snowflake, builds features in dbt, trains and scores with Cortex ML and alerts on Slack behind fail-fast gates; V2 rebuilds the features leaky and point-in-time in DuckDB and trains the same model on both" width="100%"/>
+</p>
+
+## Design decisions
+
+- **Features in dbt, model in Cortex.** Features are versioned SQL with tests,
+  next to the data, and Cortex trains inside Snowflake so nothing is exported to
+  train. The trade-off is limited tuning: Cortex runs with its defaults.
+- **Time-based split, not random.** Fraud patterns drift, and a random split lets
+  the model learn from the future. The SQL trains on transactions before
+  2020-03-01 and scores from that date on.
+- **Feature groups added in stages.** Six features, then velocity, then customer
+  and time, then the rest, each scored against the last. Comparing those runs is
+  what exposed the leakage.
+- **Fail-fast runner.** A failed dbt test, duplicate transaction IDs or an empty
+  prediction table stops `run_pipeline.py` before anything reaches Slack. A wrong
+  alert costs more than a late one.
+- **High alert threshold.** Only `p(fraud) >= 0.9` is posted, favoring precision
+  for a channel a person reads; lower bands stay in the table for review.
+- **Leakage measured, not just described.** V2 rebuilds the leaky features with
+  expanding windows over prior rows (ties broken by transaction ID so reruns
+  match) and trains the same model on both versions. It runs on DuckDB, so anyone
+  can reproduce it without Snowflake.
+
+What I'd change for production: build the point-in-time features in dbt as
+incremental models on transaction time, compute merchant rates only from labels
+old enough to have settled, ingest with Snowpipe, record each training run in the
+model registry, and monitor score drift.
 
 ## Tech Stack
 
@@ -92,14 +101,26 @@ See `docs/FEATURE_NOTES.md` for rationale and implementation details.
 
 ## Quick Start
 
+The leakage study (V2) runs locally with no accounts. Python 3.11; it downloads
+`fraudTrain.csv` (266 MB) from HuggingFace on the first run and takes under a
+minute after that:
+
+```bash
+git clone https://github.com/Vignesh-Hariharan/fraud-detection-pipeline.git
+cd fraud-detection-pipeline
+python -m venv venv && source venv/bin/activate
+pip install -r v2/requirements.txt
+python v2/leakage_experiment.py   # prints the comparison, writes v2/results.csv
+```
+
+The Snowflake pipeline (V1) needs the accounts below.
+
 ### 1. Prerequisites
 
-- Python 3.10+
+- Python 3.11
 - Snowflake account (free trial works)
 - Kaggle account (Snowflake load only)
 - Slack workspace (optional)
-
-The V2 leakage script does not need Kaggle. It downloads `fraudTrain.csv` from HuggingFace with no login.
 
 ### 2. Installation
 
