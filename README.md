@@ -369,13 +369,12 @@ Measured on the held-out later period, flagging the top 1% of transactions by ri
 | Precision @ top 1% | 0.403 | 0.392 |
 | Recall @ top 1% | 0.739 | 0.717 |
 
-The leaked features give a small optimistic bump on ROC-AUC and recall, about 2
-points of recall the model would not actually hold in production, while average
-precision is slightly higher without the leak. The effect is small here for a specific reason: `merchant_fraud_rate`
+The result is mixed and small: ROC-AUC and precision and recall at the top 1% are
+slightly higher with the leaky features, while average precision is slightly
+higher without them. One likely reason the effect is small: `merchant_fraud_rate`
 averages the label across ~700 dense merchants, so a single row's own label moves
-its merchant's rate by ~0.07%. The leak is real but heavily diluted. On real
-transaction data with a long tail of low-volume merchants, the same leak inflates
-far more.
+its merchant's rate by ~0.07%. That is a hypothesis; this experiment doesn't test
+how the effect changes on data with many low-volume merchants.
 
 The takeaway is the discipline, not the delta: computing `customer_avg_amount`,
 `amount_z_score`, and `merchant_fraud_rate` over prior rows only is what makes the
