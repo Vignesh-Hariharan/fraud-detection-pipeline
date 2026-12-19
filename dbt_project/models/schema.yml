@@ -63,7 +63,8 @@ models:
         tests:
           - not_null
           - accepted_values:
-              values: [0, 1]
+              arguments:
+                values: [0, 1]
 
   - name: fct_fraud_predictions
     description: Model predictions with risk scores
@@ -79,12 +80,3 @@ models:
       
       - name: risk_category
         description: Risk level categorization
-
-tests:
-  - name: no_negative_amounts
-    description: Transaction amounts should be non-negative
-    sql: |
-      SELECT transaction_id
-      FROM {{ ref('fct_fraud_features') }}
-      WHERE transaction_amount < 0
-
