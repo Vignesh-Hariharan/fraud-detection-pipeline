@@ -9,7 +9,7 @@
 
 An end-to-end ML pipeline for detecting fraudulent credit card transactions using Snowflake, dbt, and Python.
 
-The 6-feature baseline scored higher than the 15-feature model. Tracing why turned
+The 5-feature baseline scored as well as the 15-feature model. Tracing why turned
 up leaky features: customer aggregates computed over the full dataset, a merchant
 fraud rate built from the label itself, and ID columns passed into Cortex. The
 baseline carried some of the same problems, so the comparison couldn't say which
@@ -45,7 +45,7 @@ and measures what changes. Walkthrough in [Key Learnings](#key-learnings).
 - **Time-based split, not random.** Fraud patterns drift, and a random split lets
   the model learn from the future. The SQL trains on transactions before
   2020-03-01 and scores from that date on.
-- **Feature groups added in stages.** Six features, then velocity, then customer
+- **Feature groups added in stages.** Five features, then velocity, then customer
   and time, then the rest, each scored against the last. Comparing those runs is
   what exposed the leakage.
 - **Fail-fast runner.** A failed dbt test, duplicate transaction IDs or an empty
@@ -91,7 +91,7 @@ Using the **Kaggle Credit Card Fraud Detection Dataset**:
 - **Customer**: customer_age, merchant_category
 
 ### Phase 2 (5 features)
-- is_different_city
+- distance_from_home_km
 - is_new_max_amount
 - merchant_fraud_rate
 - is_late_night
@@ -161,7 +161,7 @@ Run setup scripts in Snowflake console:
 ### 5. Load Data
 
 ```bash
-python scripts/load_data.py
+python -m scripts.load_data
 ```
 
 Expected: ~1.3M rows loaded, fraud rate ~0.5–0.6%
@@ -183,14 +183,14 @@ dbt test
 # Train baseline
 # Execute ml/baseline_model.sql in Snowflake
 
-# Train experiments
-# Execute ml/experiments.sql in Snowflake
-
 # Train full model
 # Execute ml/train_model.sql in Snowflake
 
+# Train experiments (its comparison queries need the full model)
+# Execute ml/experiments.sql in Snowflake
+
 # Compare all models
-python scripts/compare_models.py
+python -m scripts.compare_models
 ```
 
 
@@ -203,41 +203,50 @@ python scripts/compare_models.py
 ### 9. Evaluate Model
 
 ```bash
-python scripts/evaluate_model.py
+python -m scripts.evaluate_model
 ```
 
 ### 10. Send Alerts (Optional)
 
 ```bash
 # Test mode
-python scripts/slack_alert.py --dry-run
+python -m scripts.slack_alert --dry-run
 
 # Send actual alerts
-python scripts/slack_alert.py
+python -m scripts.slack_alert
 ```
 
-## Model comparison (V1)
+## Model comparison
 
-Four Cortex runs on the original dbt features, from the first version of the
-project. These are Cortex's built-in evaluation scores (a holdout Cortex takes from
-the training rows), not a date split: the original date cutoff fell after the last
-transaction in `fraudTrain.csv`, so nothing was left to score. Every run, the
-baseline included, carries leaky features and `transaction_id`, so the table can't
-say which features helped. V2 numbers are in Key Learnings.
+Measured end to end on Snowflake in December 2026: 1,296,675 transactions loaded,
+dbt build with all 21 tests passing, four Cortex models trained on transactions
+before 2020-03-01 and scored on the 271,832 transactions from that date on. Default
+0.5 threshold.
 
 ```
 Model                     Features    Precision    Recall       F1
 --------------------------------------------------------------------------------
-BASELINE                  6           82.9%        74.7%        78.6%
-EXP2 (+ velocity)         9           75.5%        77.2%        76.3%
-EXP3 (+ customer/time)    13          76.9%        80.2%        78.5%
-FULL (all features)       15          74.2%        76.6%        75.4%
+BASELINE                  5           81.1%        70.9%        75.6%
+EXP2 (+ velocity)         8           75.4%        75.5%        75.5%
+EXP3 (+ customer/time)    12          48.6%        76.7%        59.5%
+FULL (all features)       15          75.3%        75.9%        75.6%
 ```
 
-Feature counts include `transaction_id`. The leaky inputs are full-dataset customer
-aggregates (`customer_avg_amount`, `amount_z_score`, `is_different_city`), a
-label-derived `merchant_fraud_rate`, and ID columns passed into Cortex. See Key
-Learnings and V2.
+Adding features did not beat the five-feature baseline on F1, and EXP3 lost a lot
+of precision. My guess for EXP3 is `account_age_days`: it only grows over time, so
+every test value is larger than anything seen in training. I haven't tested that.
+Cortex training is not seeded, so a rerun moves these numbers by a few points; a
+second run of the full feature set gave 78% precision and 79% recall.
+
+The first version of this project reported higher numbers (around 75–83% across
+the board). Those were Cortex's own holdout scores, not a date split, and every
+training table also included `transaction_id`, `customer_id` and the timestamp.
+Passing those in was the biggest problem in the project: Cortex derives calendar
+features from the timestamp, and every test date falls after the training dates.
+Scored on the date split, the full model with those columns flagged 49,370
+transactions to catch 981 frauds (2% precision). Without them it flags about 1,600
+for roughly 1,250 caught.
+
 ## Project Structure
 
 ```
@@ -277,7 +286,7 @@ fraud-detection-pipeline/
 
 Automated execution:
 ```bash
-python scripts/run_pipeline.py
+python -m scripts.run_pipeline
 ```
 
 This runs:
@@ -289,7 +298,7 @@ This runs:
 Can be scheduled with cron:
 ```bash
 # Run daily at 6 AM
-0 6 * * * cd /path/to/project && ./venv/bin/python scripts/run_pipeline.py
+0 6 * * * cd /path/to/project && ./venv/bin/python -m scripts.run_pipeline
 ```
 
 ## Slack Alerts
@@ -315,10 +324,10 @@ performance.
 
 ```bash
 # Preview what would be sent (no actual alert)
-python scripts/slack_alert.py --limit 5 --dry-run
+python -m scripts.slack_alert --limit 5 --dry-run
 
 # Send actual alert for top 5 critical transactions
-python scripts/slack_alert.py --limit 5
+python -m scripts.slack_alert --limit 5
 ```
 
 ### Production Considerations
@@ -333,11 +342,11 @@ This demo uses batch processing on historical data. In production, you would:
 
 ### The Main Finding: Why the 15-feature model lost
 
-The 15-feature model underperformed the 6-feature baseline. Investigating why revealed three compounding problems:
+The 15-feature model did no better than the 5-feature baseline. Investigating why revealed three compounding problems:
 
-1. **Point-in-time leakage.** `customer_avg_amount`, `amount_z_score`, and `is_different_city` (which compares against the customer's most common city) were computed in dbt over the *full* dataset before the train/test split. Training rows could therefore see statistics that included later transactions. The velocity features use preceding windows and were fine.
+1. **Point-in-time leakage.** `customer_avg_amount`, `amount_z_score`, and `is_different_city` (which compares against the customer's most common city) were computed in dbt over the *full* dataset before the train/test split. Training rows could therefore see statistics that included later transactions. The velocity features use preceding windows and were fine. `is_different_city` also turned out to be close to constant: in this dataset `city` is the cardholder's address, not where the purchase happened, so it differed for only 21 of 943 cards. The pipeline now uses `distance_from_home_km`, the distance from the cardholder's address to the merchant.
 2. **Label-derived input.** `merchant_fraud_rate` is computed directly from the fraud label column across the full dataset. This means the model trained on a variable that already encodes the answer for some rows.
-3. **ID columns passed to Cortex.** Every training table included `transaction_id`, and the full model also had `customer_id` and the timestamp. Cortex treats them as inputs; whether that hurt or helped was never measured.
+3. **ID columns passed to Cortex.** Every training table included `transaction_id`, and the full model also had `customer_id` and the timestamp. Measured on the date split, this was the most damaging of the three: the full model's precision was 2% with them and 75% without them. The training tables now leave them out.
 
 A production version would compute all aggregations point-in-time over the training window only, exclude ID columns, and compute merchant risk rates on training rows only. These are standard safeguards that this project skipped on the first pass. Looking into why the larger model didn't beat the baseline is what surfaced them.
 
@@ -364,23 +373,31 @@ Measured on the held-out later period, flagging the top 1% of transactions by ri
 
 | Metric | Leaky (V1) | Point-in-time (V2) |
 | --- | ---: | ---: |
-| ROC-AUC | 0.932 | 0.924 |
-| Average precision | 0.471 | 0.480 |
-| Precision @ top 1% | 0.403 | 0.392 |
-| Recall @ top 1% | 0.739 | 0.717 |
+| ROC-AUC | 0.911 | 0.934 |
+| Average precision | 0.455 | 0.508 |
+| Precision @ top 1% | 0.393 | 0.407 |
+| Recall @ top 1% | 0.721 | 0.746 |
 
-The result is mixed and small: ROC-AUC and precision and recall at the top 1% are
-slightly higher with the leaky features, while average precision is slightly
-higher without them. One likely reason the effect is small: `merchant_fraud_rate`
-averages the label across ~700 dense merchants, so a single row's own label moves
-its merchant's rate by ~0.07%. That is a hypothesis; this experiment doesn't test
-how the effect changes on data with many low-volume merchants.
+The point-in-time features do better on every metric, most clearly on average
+precision (0.508 vs 0.455). Leakage usually flatters a model, so this needs a
+reason. My best guess: a customer's whole-dataset average blends in spending from
+later months, so in the held-out period it describes them less well than an
+average of what they had actually spent so far. The label leak through
+`merchant_fraud_rate` is small here, because it averages across ~700 dense
+merchants and one row moves its merchant's rate by ~0.07%. Both are hypotheses;
+the experiment measures the gap, not its cause.
+
+An earlier version of this table showed a mixed result. That run built hour,
+weekday and customer age from `unix_time`, which in this file sits about seven
+years before the real transaction dates and was being read in local time, so
+those features were wrong for every row. V2 now takes calendar features from
+`trans_date_trans_time` and keeps `unix_time` only for ordering and gaps.
 
 The takeaway is the discipline, not the delta: computing `customer_avg_amount`,
 `amount_z_score`, and `merchant_fraud_rate` over prior rows only is what makes the
 reported numbers the ones you can actually reproduce in production. The velocity
 features (`txns_last_24h`, `txns_last_7d`) were already point-in-time and are left
-unchanged. V2 leaves out `is_different_city` and `merchant_category` rather than
+unchanged. V2 leaves out `distance_from_home_km` and `merchant_category` rather than
 rebuilding them.
 
 Two limits. V2 treats a transaction's fraud label as known as soon as the next

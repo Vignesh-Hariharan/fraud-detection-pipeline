@@ -6,6 +6,7 @@ Usage:
 """
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -15,14 +16,20 @@ from scripts.utils.logger import get_logger
 from scripts.utils.snowflake_utils import get_connection, execute_query
 import yaml
 
+from dotenv import load_dotenv
+
+load_dotenv()
 logger = get_logger(__name__)
 
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
 def load_config(config_path: str) -> dict:
+    # Fall back to environment variables (.env) when there is no config file.
+    if not os.path.exists(config_path):
+        return {}
     with open(config_path, 'r') as f:
-        return yaml.safe_load(f)
+        return yaml.safe_load(f) or {}
 
 
 def validate_data_quality(config: dict) -> bool:
@@ -161,7 +168,7 @@ def send_alerts(config_path: str) -> bool:
     
     try:
         result = subprocess.run(
-            ['python', 'scripts/slack_alert.py', '--config', config_path],
+            [sys.executable, '-m', 'scripts.slack_alert', '--config', config_path],
             cwd=PROJECT_ROOT,
             capture_output=True,
             text=True,
@@ -173,7 +180,8 @@ def send_alerts(config_path: str) -> bool:
         return True
     
     except subprocess.CalledProcessError as e:
-        logger.error(f"Alert system failed: {e.stderr}")
+        # The alert script logs to stdout, so include it: that is where the reason is.
+        logger.error(f"Alert system failed: {e.stdout}{e.stderr}")
         return False
 
 

@@ -68,10 +68,11 @@ After initial model training, 5 additional features were added based on performa
 
 ### Location Check
 
-**11. is_different_city**
-- Boolean: is the transaction in a different city than usual?
-- Found the customer's "home city" using MODE function
-- Simple comparison, no fancy distance calculations
+**11. distance_from_home_km**
+- Distance from the cardholder's address to the merchant, using Snowflake's HAVERSINE
+- Replaced `is_different_city`, which compared the city column against the
+  customer's most common city. In this dataset `city` is the cardholder's address,
+  so the flag was almost always false (it differed for only 21 of 943 cards)
 
 ### Spending Behavior
 

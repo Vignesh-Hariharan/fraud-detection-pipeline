@@ -7,10 +7,14 @@ SELECT
     merchant AS merchant_name,
     category AS merchant_category,
     amt AS transaction_amount,
+    -- city, state, lat and long are the cardholder's address, not where the
+    -- purchase happened; merch_lat and merch_long locate the merchant.
     city AS transaction_city,
     state AS transaction_state,
     lat AS transaction_lat,
     long AS transaction_long,
+    merch_lat AS merchant_lat,
+    merch_long AS merchant_long,
     dob::DATE AS customer_dob,
     gender AS customer_gender,
     job AS customer_job,

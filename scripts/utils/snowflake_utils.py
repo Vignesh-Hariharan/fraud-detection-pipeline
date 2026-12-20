@@ -19,11 +19,18 @@ def get_connection(config: Dict[str, Any]) -> SnowflakeConnection:
     database = snowflake_config.get('database') or os.getenv('SNOWFLAKE_DATABASE')
     schema = snowflake_config.get('schema') or os.getenv('SNOWFLAKE_SCHEMA')
     role = snowflake_config.get('role') or os.getenv('SNOWFLAKE_ROLE', 'SYSADMIN')
-    
-    if not all([account, user, password]):
+    # Key-pair auth is used when a key path is set; it avoids password and MFA prompts.
+    private_key_path = (snowflake_config.get('private_key_path')
+                        or os.getenv('SNOWFLAKE_PRIVATE_KEY_PATH'))
+
+    if not all([account, user]) or not (password or private_key_path):
         raise ValueError(
-            "Missing Snowflake credentials. Set SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, SNOWFLAKE_PASSWORD"
+            "Missing Snowflake credentials. Set SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER and either "
+            "SNOWFLAKE_PRIVATE_KEY_PATH or SNOWFLAKE_PASSWORD"
         )
+
+    auth = ({'private_key_file': os.path.expanduser(private_key_path)}
+            if private_key_path else {'password': password})
     
     logger.info(f"Connecting to Snowflake account: {account}")
     
@@ -31,11 +38,11 @@ def get_connection(config: Dict[str, Any]) -> SnowflakeConnection:
         conn = snowflake.connector.connect(
             account=account,
             user=user,
-            password=password,
             warehouse=warehouse,
             database=database,
             schema=schema,
-            role=role
+            role=role,
+            **auth,
         )
         logger.info("Successfully connected to Snowflake")
         return conn

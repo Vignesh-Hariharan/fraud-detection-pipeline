@@ -71,6 +71,10 @@ def get_high_risk_transactions(config: Dict[str, Any], limit: int = 10) -> List[
         conn.close()
 
 
+# Predictions come from ml/generate_predictions.sql, which scores with FRAUD_MODEL.
+MODEL_LABEL = "FULL (15 features)"
+
+
 def build_slack_payload(transactions: List[Tuple]) -> Dict[str, Any]:
     total_count = len(transactions)
     total_amount = sum(t[3] for t in transactions)
@@ -80,14 +84,17 @@ def build_slack_payload(transactions: List[Tuple]) -> Dict[str, Any]:
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": f"CRITICAL Fraud Alert: {total_count} transactions detected"
+                "text": f"🚨 CRITICAL Fraud Alert: {total_count} transactions detected",
+                "emoji": True
             }
         },
         {
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": f"*Total Amount at Risk:* ${total_amount:,.2f}\n*Risk Level:* CRITICAL (90%+ confidence)"
+                "text": (f"*Total Amount at Risk:* ${total_amount:,.2f}\n"
+                         f"*Risk Level:* CRITICAL (90%+ confidence)\n"
+                         f"*Model:* {MODEL_LABEL}")
             }
         },
         {
@@ -106,16 +113,8 @@ def build_slack_payload(transactions: List[Tuple]) -> Dict[str, Any]:
             }
         })
         
-        for idx, txn in enumerate(transactions[:sample_size], 1):
+        for txn in transactions[:sample_size]:
             txn_id, customer_id, timestamp, amount, probability, risk = txn
-            
-            message_blocks.append({
-                "type": "section",
-                "text": {
-                    "type": "mrkdwn",
-                    "text": f"*Transaction #{idx}*"
-                }
-            })
             
             message_blocks.append({
                 "type": "section",
@@ -138,11 +137,6 @@ def build_slack_payload(transactions: List[Tuple]) -> Dict[str, Any]:
                     }
                 ]
             })
-            
-            if idx < sample_size:
-                message_blocks.append({
-                    "type": "divider"
-                })
     
     if total_count > sample_size:
         message_blocks.append({
@@ -178,7 +172,9 @@ def send_slack_notification(payload: Dict[str, Any]) -> None:
         logger.info("Slack notification sent successfully")
     
     except requests.RequestException as e:
-        logger.error(f"Failed to send Slack notification: {e}")
+        # Slack puts the reason (e.g. invalid_blocks, channel_not_found) in the body.
+        reason = e.response.text if getattr(e, 'response', None) is not None else ''
+        logger.error(f"Failed to send Slack notification: {e} {reason}".strip())
         raise
 
 

@@ -33,7 +33,6 @@ SELECT
     t.*,
     FRAUD_MODEL_BASELINE!PREDICT(
         OBJECT_CONSTRUCT(
-            'TRANSACTION_ID', t.transaction_id,
             'TRANSACTION_AMOUNT', t.transaction_amount,
             'CUSTOMER_AVG_AMOUNT', t.customer_avg_amount,
             'AMOUNT_Z_SCORE', t.amount_z_score,
