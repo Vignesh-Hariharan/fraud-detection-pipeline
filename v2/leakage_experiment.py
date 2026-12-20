@@ -63,7 +63,10 @@ def build_features() -> "duckdb.DuckDBPyRelation":
                 trans_num,
                 CAST(amt AS DOUBLE)            AS amount,
                 CAST(unix_time AS BIGINT)      AS ut,
-                to_timestamp(CAST(unix_time AS BIGINT)) AS ts,
+                -- unix_time in this file sits ~7 years before the real dates and
+                -- would be read in local time, so calendar features use
+                -- trans_date_trans_time. unix_time is kept for ordering and gaps.
+                strptime(trans_date_trans_time, '%m/%d/%y %H:%M') AS ts,
                 city,
                 TRY_CAST(dob AS DATE)          AS dob_date,
                 CAST(is_fraud AS INTEGER)      AS is_fraud

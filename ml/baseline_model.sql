@@ -6,8 +6,10 @@ USE SCHEMA MARTS;
 
 -- Create baseline feature set (minimal features)
 CREATE OR REPLACE TABLE FRAUD_TRAINING_BASELINE AS
-SELECT 
-    transaction_id,
+-- IDs and the timestamp are left out on purpose: Cortex treats every column as an
+-- input and derives calendar features from timestamps, which the later test
+-- period has never seen.
+SELECT
     transaction_amount,
     customer_avg_amount,
     amount_z_score,

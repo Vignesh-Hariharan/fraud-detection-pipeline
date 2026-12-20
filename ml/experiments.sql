@@ -17,12 +17,11 @@ CREATE TABLE IF NOT EXISTS ML_EXPERIMENTS (
 );
 
 -- Experiment 1: Baseline (already done in baseline_model.sql)
--- Features: amount, customer_avg, z_score, hour, category (6 features)
+-- Features: amount, customer_avg, z_score, hour, category (5 features)
 
 -- Experiment 2: Add velocity features
 CREATE OR REPLACE TABLE FRAUD_TRAINING_EXP2 AS
-SELECT 
-    transaction_id,
+SELECT
     transaction_amount,
     customer_avg_amount,
     amount_z_score,
@@ -44,8 +43,7 @@ CREATE OR REPLACE SNOWFLAKE.ML.CLASSIFICATION FRAUD_MODEL_EXP2(
 
 -- Experiment 3: Add customer and time features
 CREATE OR REPLACE TABLE FRAUD_TRAINING_EXP3 AS
-SELECT 
-    transaction_id,
+SELECT
     transaction_amount,
     customer_avg_amount,
     amount_z_score,
@@ -84,8 +82,8 @@ CALL FRAUD_MODEL!SHOW_EVALUATION_METRICS();
 -- Log experiments
 INSERT INTO ML_EXPERIMENTS (experiment_id, model_name, feature_set, num_features, notes)
 VALUES 
-('baseline', 'FRAUD_MODEL_BASELINE', 'amount_features + basic_time', 6, 'Baseline with minimal features'),
-('exp2', 'FRAUD_MODEL_EXP2', 'baseline + velocity', 9, 'Added transaction velocity features'),
-('exp3', 'FRAUD_MODEL_EXP3', 'exp2 + customer_time', 13, 'Added customer and time patterns'),
+('baseline', 'FRAUD_MODEL_BASELINE', 'amount_features + basic_time', 5, 'Baseline with minimal features'),
+('exp2', 'FRAUD_MODEL_EXP2', 'baseline + velocity', 8, 'Added transaction velocity features'),
+('exp3', 'FRAUD_MODEL_EXP3', 'exp2 + customer_time', 12, 'Added customer and time patterns'),
 ('full', 'FRAUD_MODEL', 'all_features', 15, 'Full feature set including geography and merchant risk');
 

@@ -9,7 +9,6 @@ customer_aggregates AS (
         customer_id,
         AVG(transaction_amount) AS customer_avg_amount,
         STDDEV(transaction_amount) AS customer_stddev_amount,
-        MODE(transaction_city) AS customer_home_city,
         MIN(transaction_timestamp) AS first_transaction_date
     FROM base_transactions
     GROUP BY customer_id
@@ -67,7 +66,6 @@ enriched_features AS (
         
         ca.customer_avg_amount,
         ca.customer_stddev_amount,
-        ca.customer_home_city,
         ca.first_transaction_date,
         
         ma.merchant_fraud_rate,
@@ -96,10 +94,7 @@ enriched_features AS (
         
         DATEDIFF(YEAR, t.customer_dob, t.transaction_timestamp) AS customer_age,
         
-        CASE
-            WHEN t.transaction_city != ca.customer_home_city THEN TRUE
-            ELSE FALSE
-        END AS is_different_city,
+        HAVERSINE(t.transaction_lat, t.transaction_long, t.merchant_lat, t.merchant_long) AS distance_from_home_km,
         
         CASE
             WHEN t.transaction_amount > COALESCE(v.previous_max_amount, 0) THEN TRUE

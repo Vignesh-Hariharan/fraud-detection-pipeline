@@ -6,10 +6,10 @@ USE SCHEMA MARTS;
 
 -- Create training dataset with temporal split
 CREATE OR REPLACE TABLE FRAUD_TRAINING_DATA AS
+-- IDs and the timestamp are left out on purpose: Cortex treats every column as an
+-- input and derives calendar features from timestamps, which the later test
+-- period has never seen.
 SELECT
-    transaction_id,
-    customer_id,
-    transaction_timestamp,
     transaction_amount,
     customer_avg_amount,
     amount_z_score,
@@ -20,7 +20,7 @@ SELECT
     is_weekend,
     customer_age,
     merchant_category,
-    is_different_city,
+    distance_from_home_km,
     is_new_max_amount,
     merchant_fraud_rate,
     is_late_night,
@@ -49,15 +49,16 @@ CREATE OR REPLACE SNOWFLAKE.ML.CLASSIFICATION FRAUD_MODEL(
     }
 );
 
--- View training information
-SELECT SYSTEM$EXPLAIN_ML_FUNCTIONS('FRAUD_MODEL');
+-- View training logs
+CALL FRAUD_MODEL!SHOW_TRAINING_LOGS();
 
 -- View evaluation metrics
 -- Execute this after training completes:
 CALL FRAUD_MODEL!SHOW_EVALUATION_METRICS();
 
--- View feature importance
+-- View overall metrics and feature importance
 CALL FRAUD_MODEL!SHOW_GLOBAL_EVALUATION_METRICS();
+CALL FRAUD_MODEL!SHOW_FEATURE_IMPORTANCE();
 
 -- Create model registry table to track versions and performance
 CREATE TABLE IF NOT EXISTS MODEL_REGISTRY (

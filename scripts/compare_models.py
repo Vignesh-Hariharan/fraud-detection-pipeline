@@ -6,18 +6,26 @@ Usage:
 """
 
 import argparse
+import os
 import sys
 from typing import Dict, List, Tuple
 import yaml
 from scripts.utils.logger import get_logger
 from scripts.utils.snowflake_utils import get_connection, execute_query
+from dotenv import load_dotenv
+
+load_dotenv()
 
 logger = get_logger(__name__)
 
 
 def load_config(config_path: str) -> Dict:
+    # Fall back to environment variables (.env) when there is no config file,
+    # like the other scripts do.
+    if not os.path.exists(config_path):
+        return {}
     with open(config_path, 'r') as f:
-        return yaml.safe_load(f)
+        return yaml.safe_load(f) or {}
 
 
 def get_test_data_query() -> str:
@@ -51,7 +59,7 @@ def score_model(conn, model_name: str, feature_columns: List[str]) -> str:
     SELECT
         transaction_id,
         actual_fraud,
-        {model_name}!PREDICT(OBJECT_CONSTRUCT(*))['prediction']::INTEGER AS predicted_fraud,
+        {model_name}!PREDICT(OBJECT_CONSTRUCT(*))['class']::INTEGER AS predicted_fraud,
         {model_name}!PREDICT(OBJECT_CONSTRUCT(*))['probability']['1']::FLOAT AS fraud_probability
     FROM test_data
     """
@@ -210,14 +218,14 @@ def main():
                 'model_name': 'FRAUD_MODEL_BASELINE',
                 'features': ['transaction_amount', 'customer_avg_amount', 'amount_z_score', 
                            'hour_of_day', 'merchant_category', ],
-                'num_features': 6
+                'num_features': 5
             },
             'with_velocity': {
                 'model_name': 'FRAUD_MODEL_EXP2',
                 'features': ['transaction_amount', 'customer_avg_amount', 'amount_z_score',
                            'txns_last_24h', 'txns_last_7d', 'minutes_since_last_txn',
                            'hour_of_day', 'merchant_category', ],
-                'num_features': 9
+                'num_features': 8
             },
             'with_customer_time': {
                 'model_name': 'FRAUD_MODEL_EXP3',
@@ -225,14 +233,14 @@ def main():
                            'txns_last_24h', 'txns_last_7d', 'minutes_since_last_txn',
                            'hour_of_day', 'is_weekend', 'is_late_night',
                            'customer_age', 'account_age_days', 'merchant_category', ],
-                'num_features': 13
+                'num_features': 12
             },
             'full_features': {
                 'model_name': 'FRAUD_MODEL',
                 'features': ['transaction_amount', 'customer_avg_amount', 'amount_z_score',
                            'txns_last_24h', 'txns_last_7d', 'minutes_since_last_txn',
                            'hour_of_day', 'is_weekend', 'customer_age', 'merchant_category',
-                           'is_different_city', 'is_new_max_amount', 'merchant_fraud_rate',
+                           'distance_from_home_km', 'is_new_max_amount', 'merchant_fraud_rate',
                            'is_late_night', 'account_age_days'],
                 'num_features': 15
             }
