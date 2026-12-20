@@ -52,6 +52,6 @@ class TestConfigLoading:
         assert isinstance(config, dict)
         assert config['snowflake']['account'] == 'test123'
 
-    def test_load_config_missing_file_raises(self):
-        with pytest.raises(FileNotFoundError):
-            load_config('/nonexistent/path/config.yml')
+    def test_load_config_missing_file_falls_back_to_env(self):
+        # No config file means credentials come from environment variables.
+        assert load_config('/nonexistent/path/config.yml') == {}

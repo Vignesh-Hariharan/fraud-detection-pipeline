@@ -6,6 +6,7 @@ Usage:
 """
 
 import argparse
+import os
 import sys
 from datetime import datetime
 from typing import Dict, Any
@@ -14,13 +15,20 @@ import yaml
 
 from scripts.utils.logger import get_logger
 from scripts.utils.snowflake_utils import get_connection, execute_query
+from dotenv import load_dotenv
+
+load_dotenv()
 
 logger = get_logger(__name__)
 
 
 def load_config(config_path: str) -> Dict[str, Any]:
+    # Fall back to environment variables (.env) when there is no config file,
+    # like the other scripts do.
+    if not os.path.exists(config_path):
+        return {}
     with open(config_path, 'r') as f:
-        return yaml.safe_load(f)
+        return yaml.safe_load(f) or {}
 
 
 def get_confusion_matrix(conn) -> Dict[str, int]:

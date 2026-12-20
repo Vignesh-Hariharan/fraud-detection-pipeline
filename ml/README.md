@@ -7,11 +7,11 @@ This directory contains all ML training and evaluation scripts.
 We use an iterative approach to understand which features actually help:
 
 ```
-Baseline (6 features)
+Baseline (5 features)
     ↓ add velocity
-Experiment 2 (9 features)
+Experiment 2 (8 features)
     ↓ add customer/time
-Experiment 3 (13 features)
+Experiment 3 (12 features)
     ↓ add geography/merchant
 Full Model (15 features)
     ↓
@@ -27,31 +27,14 @@ Compare, then check for leakage
 -- ml/baseline_model.sql
 ```
 
-Creates: `FRAUD_MODEL_BASELINE` with 6 basic features
+Creates: `FRAUD_MODEL_BASELINE` with 5 basic features
 
 Check results:
 ```sql
 CALL FRAUD_MODEL_BASELINE!SHOW_EVALUATION_METRICS();
 ```
 
-### 2. Run Experiments
-
-```sql
--- In Snowflake, execute:
--- ml/experiments.sql
-```
-
-Creates:
-- `FRAUD_MODEL_EXP2` (9 features with velocity)
-- `FRAUD_MODEL_EXP3` (13 features with customer/time)
-
-Check results:
-```sql
-CALL FRAUD_MODEL_EXP2!SHOW_EVALUATION_METRICS();
-CALL FRAUD_MODEL_EXP3!SHOW_EVALUATION_METRICS();
-```
-
-### 3. Train Full Model
+### 2. Train Full Model
 
 ```sql
 -- In Snowflake, execute:
@@ -65,10 +48,29 @@ Check results:
 CALL FRAUD_MODEL!SHOW_EVALUATION_METRICS();
 ```
 
+### 3. Run Experiments
+
+Run this after the full model: its comparison queries call `FRAUD_MODEL`.
+
+```sql
+-- In Snowflake, execute:
+-- ml/experiments.sql
+```
+
+Creates:
+- `FRAUD_MODEL_EXP2` (8 features with velocity)
+- `FRAUD_MODEL_EXP3` (12 features with customer/time)
+
+Check results:
+```sql
+CALL FRAUD_MODEL_EXP2!SHOW_EVALUATION_METRICS();
+CALL FRAUD_MODEL_EXP3!SHOW_EVALUATION_METRICS();
+```
+
 ### 4. Compare All Models
 
 ```bash
-python scripts/compare_models.py
+python -m scripts.compare_models
 ```
 
 This script:
@@ -85,7 +87,7 @@ Output shows:
 ### 5. Evaluate Selected Model
 
 ```bash
-python scripts/evaluate_model.py
+python -m scripts.evaluate_model
 ```
 
 Detailed metrics for the final model including:
@@ -122,24 +124,23 @@ Creates: `MARTS.FCT_FRAUD_PREDICTIONS` with risk scores
 
 ## Feature Sets
 
-### Baseline (6 features)
+### Baseline (5 features)
 ```
 transaction_amount
 customer_avg_amount
 amount_z_score
 hour_of_day
 merchant_category
-is_fraud
 ```
 
-### + Velocity (9 features)
+### + Velocity (8 features)
 ```
 + txns_last_24h
 + txns_last_7d
 + minutes_since_last_txn
 ```
 
-### + Customer/Time (13 features)
+### + Customer/Time (12 features)
 ```
 + is_weekend
 + is_late_night
@@ -149,7 +150,7 @@ is_fraud
 
 ### Full (15 features)
 ```
-+ is_different_city
++ distance_from_home_km
 + is_new_max_amount
 + merchant_fraud_rate
 ```
@@ -190,7 +191,7 @@ SELECT * FROM MARTS.ML_EXPERIMENTS ORDER BY experiment_date DESC;
 2. **Document metrics**: Record actual numbers for future reference
 3. **Test thresholds**: Don't just use 0.5, find what works for your goals
 4. **Consider business context**: High recall (catch fraud) vs high precision (avoid false alarms)
-5. **Check feature importance**: Snowflake Cortex provides this via `SHOW_GLOBAL_EVALUATION_METRICS()`
+5. **Check feature importance**: Snowflake Cortex provides this via `SHOW_FEATURE_IMPORTANCE()`
 
 ## Troubleshooting
 
