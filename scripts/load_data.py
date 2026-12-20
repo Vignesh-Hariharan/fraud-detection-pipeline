@@ -114,8 +114,8 @@ def load_to_snowflake(df: pd.DataFrame, config: Dict[str, Any]) -> int:
         database = snowflake_config.get('database') or os.getenv('SNOWFLAKE_DATABASE', 'FRAUD_DETECTION_DB')
         schema = snowflake_config.get('schema') or os.getenv('SNOWFLAKE_SCHEMA', 'RAW')
         
-        execute_query(conn, f"USE DATABASE {database}")
-        execute_query(conn, f"USE SCHEMA {schema}")
+        execute_query(conn, "USE DATABASE IDENTIFIER(%s)", (database,))
+        execute_query(conn, "USE SCHEMA IDENTIFIER(%s)", (schema,))
         
         logger.info("Truncating existing data in TRANSACTIONS table...")
         execute_query(conn, "TRUNCATE TABLE IF EXISTS TRANSACTIONS")
@@ -124,8 +124,8 @@ def load_to_snowflake(df: pd.DataFrame, config: Dict[str, Any]) -> int:
         
         # Use executemany for reliable batch inserts
         cursor = conn.cursor()
-        cursor.execute(f"USE DATABASE {database}")
-        cursor.execute(f"USE SCHEMA {schema}")
+        cursor.execute("USE DATABASE IDENTIFIER(%s)", (database,))
+        cursor.execute("USE SCHEMA IDENTIFIER(%s)", (schema,))
         
         # Prepare data tuples
         logger.info("Preparing data for insert...")
