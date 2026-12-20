@@ -1,5 +1,5 @@
 -- Model evaluation script
--- Calculates comprehensive metrics on test set
+-- Metrics on the test set
 
 USE DATABASE FRAUD_DETECTION_DB;
 USE SCHEMA MARTS;

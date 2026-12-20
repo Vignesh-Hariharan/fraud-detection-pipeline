@@ -7,23 +7,17 @@
 [![dbt](https://img.shields.io/badge/dbt-FF694B.svg)](https://www.getdbt.com/)
 [![Cortex ML](https://img.shields.io/badge/Snowflake-Cortex%20ML-29B5E8.svg)](https://docs.snowflake.com/en/guides-overview-ml-functions)
 
-An end-to-end ML pipeline for detecting fraudulent credit card transactions using Snowflake, dbt, and Python.
+Scores 1.3M simulated card transactions for fraud with dbt and Snowflake Cortex ML,
+and sends the riskiest ones to Slack. The [case study](https://vignesh-hariharan.github.io/projects/fraud/) is a shorter read.
 
 The 5-feature baseline scored as well as the 15-feature model. Tracing why turned
 up leaky features: customer aggregates computed over the full dataset, a merchant
 fraud rate built from the label itself, and ID columns passed into Cortex. The
 baseline carried some of the same problems, so the comparison couldn't say which
 features actually helped. V2 rebuilds the leaky aggregations from prior rows only
-and measures what changes. Walkthrough in [Key Learnings](#key-learnings).
+and measures what changes. Details in [What went wrong](#what-went-wrong).
 
-## Project Context
-
-- Complete data pipeline from raw data to predictions (1.3M Kaggle transactions)
-- Modern data stack: Snowflake, dbt, Python, Snowflake Cortex ML
-- Iterative feature engineering: built in two phases, then compared results
-- Automated Slack alerting for high-risk transactions
-
-## What This Pipeline Does
+## What it does
 
 1. Loads 1.3M transaction records from Kaggle into Snowflake
 2. Engineers 15 features using dbt (amount patterns, velocity, time, location)
@@ -272,7 +266,7 @@ fraud-detection-pipeline/
 │   ├── load_data.py                 # Kaggle → Snowflake loader
 │   ├── slack_alert.py               # Alert system
 │   ├── evaluate_model.py            # Model evaluation
-│   ├── run_pipeline.py              # End-to-end orchestration
+│   ├── run_pipeline.py              # Runs dbt, checks, scoring, alerts
 │   └── utils/                       # Shared utilities
 ├── sql/                             # Database setup
 │   ├── 01_setup_snowflake.sql       # Create database/schemas
@@ -313,13 +307,6 @@ From an early run that scored June 2020 rows, which were inside the training per
 at the time, so the 100% probabilities reflect the leaky features rather than real
 performance.
 
-### How It Works
-
-1. **Query high-risk transactions** from Snowflake
-2. **Format alert message** with transaction details
-3. **Send to Slack** via webhook
-4. **Includes**: Transaction ID, amount, probability, timestamp
-
 ### Run Alert Script
 
 ```bash
@@ -330,36 +317,28 @@ python -m scripts.slack_alert --limit 5 --dry-run
 python -m scripts.slack_alert --limit 5
 ```
 
-### Production Considerations
+This runs in batches on historical data. Live alerts would need streaming
+ingestion, and a cap on how many alerts go out so people keep reading them.
 
-This demo uses batch processing on historical data. In production, you would:
-- Integrate with streaming data (Kafka, Snowpipe)
-- Trigger alerts in real-time as transactions occur
-- Add limits to prevent sending too many alerts (which people start to ignore)
-- Include investigation links and action buttons
+## What went wrong
 
-## Key Learnings
+### Why the 15-feature model lost
 
-### The Main Finding: Why the 15-feature model lost
-
-The 15-feature model did no better than the 5-feature baseline. Investigating why revealed three compounding problems:
+The 15-feature model did no better than the 5-feature baseline. There were three problems:
 
 1. **Point-in-time leakage.** `customer_avg_amount`, `amount_z_score`, and `is_different_city` (which compares against the customer's most common city) were computed in dbt over the *full* dataset before the train/test split. Training rows could therefore see statistics that included later transactions. The velocity features use preceding windows and were fine. `is_different_city` also turned out to be close to constant: in this dataset `city` is the cardholder's address, not where the purchase happened, so it differed for only 21 of 943 cards. The pipeline now uses `distance_from_home_km`, the distance from the cardholder's address to the merchant.
 2. **Label-derived input.** `merchant_fraud_rate` is computed directly from the fraud label column across the full dataset. This means the model trained on a variable that already encodes the answer for some rows.
 3. **ID columns passed to Cortex.** Every training table included `transaction_id`, and the full model also had `customer_id` and the timestamp. Measured on the date split, this was the most damaging of the three: the full model's precision was 2% with them and 75% without them. The training tables now leave them out.
 
-A production version would compute all aggregations point-in-time over the training window only, exclude ID columns, and compute merchant risk rates on training rows only. These are standard safeguards that this project skipped on the first pass. Looking into why the larger model didn't beat the baseline is what surfaced them.
+I skipped the usual safeguards on the first pass: aggregates built only from earlier rows, no ID columns, and merchant rates from training rows only. I found the problems because the larger model didn't beat the baseline.
 
-### What Worked
-- **Iterative approach**: Starting simple and adding features incrementally
-- **Time-based split**: The SQL trains on transactions before March 2020 and scores March 2020 onward. The first version used an October 2020 cutoff, past the end of `fraudTrain.csv`, which left nothing to score; V2 uses an 80/20 time split
-- **Feature comparison**: It didn't isolate which features helped, but it exposed the leakage
-- **Finding the right cutoff**: Testing different confidence thresholds for fraud flagging
-- **dbt for features**: SQL-based feature engineering is fast, readable, and testable
+What helped was adding features in stages, so each model had something to be
+compared with, and splitting by date. My first cutoff was October 2020, which is
+past the end of `fraudTrain.csv` and left nothing to score. It is now March 2020.
 
-### V2: the point-in-time correct version, and what it actually changed
+### What V2 changed
 
-Rather than leave the leakage as a note, [`v2/leakage_experiment.py`](v2/leakage_experiment.py)
+[`v2/leakage_experiment.py`](v2/leakage_experiment.py)
 rebuilds the leaked features two ways on 1,048,575 rows from the HuggingFace
 `fraudTrain.csv`. That count is Excel's row limit; the mirror is truncated
 there, so V2 ran on the first ~1.05M rows. Both versions use the same file, so
@@ -393,9 +372,9 @@ years before the real transaction dates and was being read in local time, so
 those features were wrong for every row. V2 now takes calendar features from
 `trans_date_trans_time` and keeps `unix_time` only for ordering and gaps.
 
-The takeaway is the discipline, not the delta: computing `customer_avg_amount`,
-`amount_z_score`, and `merchant_fraud_rate` over prior rows only is what makes the
-reported numbers the ones you can actually reproduce in production. The velocity
+The gap is small. The reason to compute `customer_avg_amount`, `amount_z_score`
+and `merchant_fraud_rate` from prior rows only is that live scoring never has the
+later rows. The velocity
 features (`txns_last_24h`, `txns_last_7d`) were already point-in-time and are left
 unchanged. V2 leaves out `distance_from_home_km` and `merchant_category` rather than
 rebuilding them.
@@ -416,7 +395,7 @@ python v2/leakage_experiment.py   # downloads the data, prints the table, writes
 
 ## Limitations
 
-This is a portfolio project, not production-ready. Known limitations:
+This is a side project, and I would not run it in production as is:
 
 1. **Batch processing only** - no real-time scoring
 2. **No performance tracking** - model accuracy could get worse over time (as fraud patterns change) without us noticing
@@ -426,25 +405,15 @@ This is a portfolio project, not production-ready. Known limitations:
 6. **Limited testing** - happy path focused
 7. **Feature engineering** - the original Snowflake features leaked; the
    point-in-time correct rebuild and its measured impact are in
-   [Key Learnings](#key-learnings) and [`v2/`](v2/leakage_experiment.py). The V1
+   [What went wrong](#what-went-wrong) and [`v2/`](v2/leakage_experiment.py). The V1
    Snowflake pipeline was re-run end to end in December 2026 with the corrected
    date split, but its dbt features still use whole-dataset aggregates.
 
 
-## Security Note
+## Credentials
 
-All credentials are stored in:
-- `.env` file (git-ignored)
-- Environment variables
-- `config/*.yml` files (git-ignored)
-
-Never commit:
-- `.env`
-- `config/snowflake_config.yml`
-- `dbt_project/profiles.yml`
-- Kaggle credentials
-
-Use the `.example` template files instead.
+Credentials go in `.env`, `config/snowflake_config.yml` and `dbt_project/profiles.yml`.
+All three are git-ignored; copy the `.example` files to create them.
 
 ## Testing
 
