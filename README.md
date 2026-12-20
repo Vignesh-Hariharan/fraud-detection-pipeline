@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Vignesh-Hariharan/fraud-detection-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/Vignesh-Hariharan/fraud-detection-pipeline/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8.svg)](https://www.snowflake.com/)
 [![dbt](https://img.shields.io/badge/dbt-FF694B.svg)](https://www.getdbt.com/)
 [![Cortex ML](https://img.shields.io/badge/Snowflake-Cortex%20ML-29B5E8.svg)](https://docs.snowflake.com/en/guides-overview-ml-functions)
@@ -67,7 +67,7 @@ model registry, and monitor score drift.
 
 - **Data Warehouse**: Snowflake
 - **Transformation**: dbt
-- **Language**: Python 3.10+
+- **Language**: Python 3.11
 - **ML**: Snowflake Cortex ML
 - **Alerting**: Slack webhooks
 - **Testing**: pytest + dbt tests
@@ -427,8 +427,8 @@ This is a portfolio project, not production-ready. Known limitations:
 7. **Feature engineering** - the original Snowflake features leaked; the
    point-in-time correct rebuild and its measured impact are in
    [Key Learnings](#key-learnings) and [`v2/`](v2/leakage_experiment.py). The V1
-   Snowflake SQL has since been corrected (date cutoff, `on_error`, probability
-   lookup) but hasn't been re-run on Snowflake.
+   Snowflake pipeline was re-run end to end in December 2026 with the corrected
+   date split, but its dbt features still use whole-dataset aggregates.
 
 
 ## Security Note
