@@ -1,5 +1,4 @@
--- Baseline Model: Start Simple
--- Using only the most basic features to establish baseline performance
+-- Baseline model on the basic amount, hour and category features
 
 USE DATABASE FRAUD_DETECTION_DB;
 USE SCHEMA MARTS;
@@ -20,7 +19,7 @@ FROM MARTS.FCT_FRAUD_FEATURES
 WHERE TRANSACTION_TIMESTAMP < '2020-03-01'
   AND IS_FRAUD IS NOT NULL;
 
--- Check what we're working with
+-- Class balance
 SELECT 
     COUNT(*) as total_records,
     SUM(is_fraud) as fraud_count,

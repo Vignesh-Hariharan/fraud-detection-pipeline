@@ -50,10 +50,6 @@ This is a simulated dataset created for fraud detection research and education. 
 - **Category cardinality**: 14 transaction categories
 - **Geographic spread**: Covers all 50 US states
 
-## Usage Notes
+## Notes
 
-1. This dataset is provided for educational and portfolio demonstration purposes
-2. The fraud patterns in this dataset are simulated and may not reflect real-world fraud exactly
-3. For production fraud detection, you would need to work with actual transaction data from your institution
-4. The dataset creators have explicitly balanced realism with privacy considerations
-
+The data is simulated, so its fraud patterns may differ from real transactions.

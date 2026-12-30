@@ -1,5 +1,5 @@
 -- Model Experiments
--- Try different feature combinations and document results
+-- Feature sets added in stages
 
 USE DATABASE FRAUD_DETECTION_DB;
 USE SCHEMA MARTS;
@@ -71,7 +71,6 @@ CREATE OR REPLACE SNOWFLAKE.ML.CLASSIFICATION FRAUD_MODEL_EXP3(
 -- This is already in train_model.sql as FRAUD_MODEL
 
 -- Compare all experiments
--- Run these after all models are trained:
 
 -- Get metrics for each
 CALL FRAUD_MODEL_BASELINE!SHOW_EVALUATION_METRICS();

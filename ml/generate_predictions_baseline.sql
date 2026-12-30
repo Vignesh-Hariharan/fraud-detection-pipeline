@@ -1,5 +1,4 @@
 -- Generate Predictions Using BASELINE Model
--- Run this in your Snowflake worksheet
 
 USE DATABASE FRAUD_DETECTION_DB;
 USE SCHEMA MARTS;
@@ -27,7 +26,6 @@ SELECT
 FROM FRAUD_TEST_DATA;
 
 -- Step 2: Generate predictions using BASELINE model
--- Note: Snowflake Cortex uses a specific syntax for predictions
 CREATE OR REPLACE TABLE FRAUD_PREDICTIONS AS
 SELECT 
     t.*,
@@ -44,7 +42,7 @@ FROM FRAUD_TEST_DATA t;
 
 -- Step 3: Parse prediction results
 -- The prediction returns probabilities for BOTH classes (0 and 1)
--- We want the probability of class 1 (fraud)
+-- fraud_probability is the class 1 value
 CREATE OR REPLACE TABLE FRAUD_PREDICTIONS_PARSED AS
 SELECT 
     transaction_id,

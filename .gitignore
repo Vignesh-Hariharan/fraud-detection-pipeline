@@ -64,14 +64,11 @@ htmlcov/
 # Kaggle
 .kaggle/
 
-# Private learning/reference docs (keep local, don't push to GitHub)
-NOTES_FOR_ME.md
-docs/SETUP_GUIDE.md
-docs/FUTURE_WORK.md
-docs/MODEL_ITERATIONS.md
-EXECUTION_CHECKLIST.md
-PROJECT_SUMMARY.md
-QUICK_START.md
+# Local drafts
+/*.md
+!/README.md
+docs/*.md
+!docs/FEATURE_NOTES.md
 
 # macOS
 .DS_Store

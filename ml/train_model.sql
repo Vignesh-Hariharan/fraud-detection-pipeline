@@ -53,7 +53,6 @@ CREATE OR REPLACE SNOWFLAKE.ML.CLASSIFICATION FRAUD_MODEL(
 CALL FRAUD_MODEL!SHOW_TRAINING_LOGS();
 
 -- View evaluation metrics
--- Execute this after training completes:
 CALL FRAUD_MODEL!SHOW_EVALUATION_METRICS();
 
 -- View overall metrics and feature importance
