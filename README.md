@@ -450,5 +450,6 @@ checks), the ML workflow (training, evaluation, prediction), and automation
 
 ## License
 
-Code is MIT (see [LICENSE](LICENSE)). The underlying Kaggle dataset is licensed under CC0: Public Domain.
+Code is MIT (see [LICENSE](LICENSE)). The underlying Kaggle dataset is licensed under
+[CC0: Public Domain](https://creativecommons.org/publicdomain/zero/1.0/).
 
